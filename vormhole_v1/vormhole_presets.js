@@ -712,5 +712,320 @@
       "journeySpeed": 4.4,
       "escapeFlow": 2.74
     }
+  },
+  {
+    "name": "Preset 35",
+    "values": {
+      "vortexStrength": 2.64,
+      "vortexSize": 5.5,
+      "vortexFuzz": 0.04,
+      "innerStrength": 0.09,
+      "innerSize": 1.08,
+      "zoom": 4.97,
+      "pulseAmount": 1.68,
+      "detail": 0.13,
+      "baseScale": 2.47,
+      "ridgeMix": 0.3,
+      "ridgeContrast": 0.39,
+      "warpAmount": 0.99,
+      "driftSpeed": 3.17,
+      "timeScale": 0.62,
+      "journeySpeed": 3.88,
+      "escapeFlow": 0.66
+    }
+  },
+  {
+    "name": "Preset 36",
+    "values": {
+      "vortexStrength": 4.36,
+      "vortexSize": 3.3,
+      "vortexFuzz": 0.97,
+      "innerStrength": 1.14,
+      "innerSize": 1.02,
+      "zoom": 0.79,
+      "pulseAmount": 0.91,
+      "detail": 0.19,
+      "baseScale": 0.62,
+      "ridgeMix": 0.11,
+      "ridgeContrast": 0.09,
+      "warpAmount": 0.13,
+      "driftSpeed": 3.12,
+      "timeScale": 0.14,
+      "journeySpeed": 3.07,
+      "escapeFlow": 3.68
+    }
+  },
+  {
+    "name": "Preset 37",
+    "values": {
+      "vortexStrength": 4.2,
+      "vortexSize": 2.7,
+      "vortexFuzz": 0.57,
+      "innerStrength": 1.93,
+      "innerSize": 0.91,
+      "zoom": 3.27,
+      "pulseAmount": 0.85,
+      "detail": 0.04,
+      "baseScale": 1.37,
+      "ridgeMix": 0.06,
+      "ridgeContrast": 0.71,
+      "warpAmount": 0.34,
+      "driftSpeed": 4.74,
+      "timeScale": 0.46,
+      "journeySpeed": 5.46,
+      "escapeFlow": 2.85
+    }
+  },
+  {
+    "name": "Preset 38",
+    "values": {
+      "vortexStrength": 2.79,
+      "vortexSize": 2.37,
+      "vortexFuzz": 0.94,
+      "innerStrength": 1.74,
+      "innerSize": 1.34,
+      "zoom": 2.56,
+      "pulseAmount": 1.19,
+      "detail": -0.16,
+      "baseScale": 1.41,
+      "ridgeMix": 0.03,
+      "ridgeContrast": 0.3,
+      "warpAmount": 0.55,
+      "driftSpeed": 0.3,
+      "timeScale": 0.1,
+      "journeySpeed": 0.61,
+      "escapeFlow": 4.58
+    }
+  },
+  {
+    "name": "Preset 39",
+    "values": {
+      "vortexStrength": 3.62,
+      "vortexSize": 4.78,
+      "vortexFuzz": 0.54,
+      "innerStrength": 0.21,
+      "innerSize": 1.08,
+      "zoom": 3.58,
+      "pulseAmount": 0.01,
+      "detail": 0.13,
+      "baseScale": 2.35,
+      "ridgeMix": 0.1,
+      "ridgeContrast": 0.51,
+      "warpAmount": 0.13,
+      "driftSpeed": 5.54,
+      "timeScale": 0.98,
+      "journeySpeed": 3.24,
+      "escapeFlow": 3.83
+    }
+  },
+  {
+    "name": "Preset 40",
+    "values": {
+      "vortexStrength": 0.13,
+      "vortexSize": 2.31,
+      "vortexFuzz": 0.39,
+      "innerStrength": 1.39,
+      "innerSize": 1.41,
+      "zoom": 1.77,
+      "pulseAmount": 1.61,
+      "detail": -0.25,
+      "baseScale": 1.43,
+      "ridgeMix": 0.06,
+      "ridgeContrast": 0.14,
+      "warpAmount": 0.17,
+      "driftSpeed": 5.38,
+      "timeScale": 0.63,
+      "journeySpeed": 5.17,
+      "escapeFlow": 1.61
+    }
+  },
+  {
+    "name": "Preset 41",
+    "values": {
+      "vortexStrength": 4.09,
+      "vortexSize": 5.97,
+      "vortexFuzz": 0.1,
+      "innerStrength": 1.18,
+      "innerSize": 0.46,
+      "zoom": 4.01,
+      "pulseAmount": 0.45,
+      "detail": -0.17,
+      "baseScale": 1.9,
+      "ridgeMix": 0.14,
+      "ridgeContrast": 0.22,
+      "warpAmount": 0.06,
+      "driftSpeed": 3.47,
+      "timeScale": 0.71,
+      "journeySpeed": 1.63,
+      "escapeFlow": 1.8
+    }
+  },
+  {
+    "name": "Preset 42",
+    "values": {
+      "vortexStrength": 2.14,
+      "vortexSize": 2.87,
+      "vortexFuzz": 0.42,
+      "innerStrength": 0.29,
+      "innerSize": 0.5,
+      "zoom": 4.26,
+      "pulseAmount": 1.52,
+      "detail": -0.19,
+      "baseScale": 1.29,
+      "ridgeMix": 0.18,
+      "ridgeContrast": 0.56,
+      "warpAmount": 0.02,
+      "driftSpeed": 5.93,
+      "timeScale": 0.13,
+      "journeySpeed": 1.22,
+      "escapeFlow": 4.24
+    }
+  },
+  {
+    "name": "Preset 43",
+    "values": {
+      "vortexStrength": 0.92,
+      "vortexSize": 0.91,
+      "vortexFuzz": 0.2,
+      "innerStrength": 0.91,
+      "innerSize": 0.38,
+      "zoom": 2.63,
+      "pulseAmount": 1.52,
+      "detail": -0.23,
+      "baseScale": 1.13,
+      "ridgeMix": 0.22,
+      "ridgeContrast": 0.75,
+      "warpAmount": 0.78,
+      "driftSpeed": 5.35,
+      "timeScale": 0.44,
+      "journeySpeed": 4.78,
+      "escapeFlow": 2.25
+    }
+  },
+  {
+    "name": "Preset 44",
+    "values": {
+      "vortexStrength": 5.33,
+      "vortexSize": 1.69,
+      "vortexFuzz": 0.11,
+      "innerStrength": 1.71,
+      "innerSize": 1.15,
+      "zoom": 4.21,
+      "pulseAmount": 0.2,
+      "detail": -0.21,
+      "baseScale": 1.91,
+      "ridgeMix": 0.07,
+      "ridgeContrast": 0.21,
+      "warpAmount": 0.49,
+      "driftSpeed": 4.23,
+      "timeScale": 0.35,
+      "journeySpeed": 5.56,
+      "escapeFlow": 0.23
+    }
+  },
+  {
+    "name": "Preset 45",
+    "values": {
+      "vortexStrength": 5.44,
+      "vortexSize": 3.1,
+      "vortexFuzz": 0.42,
+      "innerStrength": 0.07,
+      "innerSize": 0.77,
+      "zoom": 0.9,
+      "pulseAmount": 0.23,
+      "detail": -0.01,
+      "baseScale": 1.34,
+      "ridgeMix": 0.45,
+      "ridgeContrast": 0.81,
+      "warpAmount": 0.81,
+      "driftSpeed": 5.58,
+      "timeScale": 0.9,
+      "journeySpeed": 2.13,
+      "escapeFlow": 1.38
+    }
+  },
+  {
+    "name": "Preset 46",
+    "values": {
+      "vortexStrength": 0.45,
+      "vortexSize": 0.8,
+      "vortexFuzz": 0.94,
+      "innerStrength": 1.86,
+      "innerSize": 0.13,
+      "zoom": 1.76,
+      "pulseAmount": 0.43,
+      "detail": -0.19,
+      "baseScale": 0.69,
+      "ridgeMix": 0.38,
+      "ridgeContrast": 0.07,
+      "warpAmount": 0.85,
+      "driftSpeed": 5.87,
+      "timeScale": 0.74,
+      "journeySpeed": 4.65,
+      "escapeFlow": 2.11
+    }
+  },
+  {
+    "name": "Preset 47",
+    "values": {
+      "vortexStrength": 5.07,
+      "vortexSize": 1.83,
+      "vortexFuzz": 0.85,
+      "innerStrength": 1.51,
+      "innerSize": 1.22,
+      "zoom": 2.21,
+      "pulseAmount": 0.23,
+      "detail": 0.23,
+      "baseScale": 1.88,
+      "ridgeMix": 0.28,
+      "ridgeContrast": 0.06,
+      "warpAmount": 0.56,
+      "driftSpeed": 1.8,
+      "timeScale": 0.91,
+      "journeySpeed": 3.62,
+      "escapeFlow": 4.82
+    }
+  },
+  {
+    "name": "Preset 48",
+    "values": {
+      "vortexStrength": 5.03,
+      "vortexSize": 5.48,
+      "vortexFuzz": 0.29,
+      "innerStrength": 1.71,
+      "innerSize": 1.43,
+      "zoom": 4.62,
+      "pulseAmount": 0.08,
+      "detail": 0.09,
+      "baseScale": 0.4,
+      "ridgeMix": 0.28,
+      "ridgeContrast": 0.45,
+      "warpAmount": 0.07,
+      "driftSpeed": 3.74,
+      "timeScale": 0.78,
+      "journeySpeed": 5.32,
+      "escapeFlow": 4.18
+    }
+  },
+  {
+    "name": "Preset 49",
+    "values": {
+      "vortexStrength": 5.48,
+      "vortexSize": 3.96,
+      "vortexFuzz": 0.82,
+      "innerStrength": 0.66,
+      "innerSize": 1.26,
+      "zoom": 2.99,
+      "pulseAmount": 1.99,
+      "detail": 0.25,
+      "baseScale": 2.32,
+      "ridgeMix": 0.46,
+      "ridgeContrast": 0.29,
+      "warpAmount": 0.2,
+      "driftSpeed": 2.68,
+      "timeScale": 0.03,
+      "journeySpeed": 2.07,
+      "escapeFlow": 0.39
+    }
   }
 ]
