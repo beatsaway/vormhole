@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vorm Hole</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #020611; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+      canvas { display: block; width: 100%; height: 100%; touch-action: none; transition: filter 0.2s linear; }
+      body.hold-dark canvas { filter: brightness(var(--hold-brightness, 1)); }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: hsl(var(--hold-hue, 185) 90% 13%);
+        opacity: var(--hold-tint, 0);
+        pointer-events: none;
+        transition: opacity 0.2s linear;
+        z-index: 2;
+      }
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 3;
+      }
+      body.teleport-flash::after {
+        animation: teleportFlash 0.4s ease-out;
+      }
+      body.teleport-preflash::after {
+        animation: teleportPreflash 0.6s ease-in forwards;
+      }
+      @keyframes teleportFlash {
+        0% { opacity: 1; }
+        50% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+      @keyframes teleportPreflash {
+        0% { opacity: 0; }
+        100% { opacity: 1; }
+      }
+      #ui {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        padding: 12px 14px;
+        background: rgba(2, 6, 17, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 10px;
+        color: #d8e2ff;
+        font: 12px/1.3 inherit;
+        display: grid;
+        gap: 8px;
+        min-width: 260px;
+        user-select: none;
+      }
+      .ui-row {
+        display: grid;
+        grid-template-columns: 120px 1fr 48px 60px;
+        align-items: center;
+        gap: 8px;
+      }
+      .ui-row input[type="range"] {
+        width: 160px;
+      }
+      .ui-lock {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        opacity: 0.8;
+      }
+      .modal {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+      .modal[hidden] { display: none !important; }
+      .modal-backdrop {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 20% 10%, rgba(60, 90, 160, 0.25), rgba(6, 10, 22, 0.7) 55%, rgba(3, 6, 14, 0.9) 100%);
+        backdrop-filter: blur(6px);
+      }
+      .modal-card {
+        position: relative;
+        z-index: 1;
+        width: min(520px, 100%);
+        border-radius: 18px;
+        padding: 0;
+        font-family: inherit;
+        background: rgba(10, 14, 28, 0.7);
+        border: 0;
+        box-shadow: 0 24px 60px rgba(2, 6, 17, 0.45);
+        overflow: hidden;
+      }
+      .modal-tabs {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-start;
+        border-bottom: 0;
+        padding: 12px 18px 10px;
+      }
+      .modal-tabs button {
+        background: transparent;
+        color: #95a6cc;
+        border: 0;
+        border-radius: 0;
+        padding: 6px 14px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+        transition: color 0.15s ease;
+      }
+      .modal-tabs button:hover {
+        color: #e1eaff;
+      }
+      .modal-tabs button.active {
+        color: #f3f6ff;
+      }
+      .modal-panel {
+        font-size: 14px;
+        border: 0;
+        padding: 26px 32px 30px;
+        margin: 0;
+        background: transparent;
+        color: #e6edff;
+        line-height: 1.75;
+        letter-spacing: 0.15px;
+        text-align: center;
+      }
+      .modal-panel p {
+        margin: 0 0 14px;
+      }
+      .modal-panel p:last-child {
+        margin-bottom: 0;
+      }
+      .modal-title {
+        display: block;
+        font-size: 26px;
+        font-weight: 600;
+        margin-bottom: 4px;
+        color: #f8faff;
+        letter-spacing: 1.4px;
+      }
+      .modal-subtitle {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1.6px;
+        color: #a5b3d5;
+        margin-bottom: 20px;
+      }
+      .modal-muted {
+        color: #c2cbe3;
+      }
+      .modal-link {
+        display: inline-block;
+        text-decoration: none;
+        color: #9ec5ff;
+        transition: color 0.15s ease, text-shadow 0.15s ease;
+      }
+      .modal-link:hover {
+        color: #cbe1ff;
+        text-shadow: 0 0 10px rgba(158, 197, 255, 0.35);
+      }
+      .modal-actions {
+        display: none;
+      }
+      .modal-reopen {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        border: 0;
+        border-radius: 999px;
+        padding: 2px 8px 4px;
+        background: transparent;
+        color: #c8d3ee;
+        font-size: 18px;
+        letter-spacing: 6px;
+        text-align: center;
+        cursor: pointer;
+        z-index: 40;
+        transition: color 0.2s ease, opacity 0.2s ease;
+        opacity: 0.75;
+      }
+      .modal-reopen:hover {
+        color: #f5f8ff;
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="ui" aria-label="Journey controls">
+      <div class="ui-row">
+        <label for="vortexStrength">Vortex power</label>
+        <input id="vortexStrength" type="range" min="0" max="6" step="0.01" value="0.75" />
+        <span id="vortexStrengthVal">0.75</span>
+        <label class="ui-lock"><input id="vortexStrengthLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="vortexSize">Vortex size</label>
+        <input id="vortexSize" type="range" min="0.2" max="6" step="0.01" value="0.8" />
+        <span id="vortexSizeVal">0.80</span>
+        <label class="ui-lock"><input id="vortexSizeLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="vortexFuzz">Vortex fuzz</label>
+        <input id="vortexFuzz" type="range" min="0" max="1" step="0.01" value="0.35" />
+        <span id="vortexFuzzVal">0.35</span>
+        <label class="ui-lock"><input id="vortexFuzzLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="innerStrength">Inner strength</label>
+        <input id="innerStrength" type="range" min="0" max="2" step="0.01" value="0.6" />
+        <span id="innerStrengthVal">0.60</span>
+        <label class="ui-lock"><input id="innerStrengthLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="innerSize">Inner size</label>
+        <input id="innerSize" type="range" min="0.1" max="1.5" step="0.01" value="0.45" />
+        <span id="innerSizeVal">0.45</span>
+        <label class="ui-lock"><input id="innerSizeLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="zoom">Zoom</label>
+        <input id="zoom" type="range" min="0.3" max="5" step="0.01" value="1" />
+        <span id="zoomVal">1.00</span>
+        <label class="ui-lock"><input id="zoomLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="pulseAmount">Pulse amount</label>
+        <input id="pulseAmount" type="range" min="0" max="2" step="0.01" value="1" />
+        <span id="pulseAmountVal">1.00</span>
+        <label class="ui-lock"><input id="pulseAmountLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="detailStrength">Detail</label>
+        <input id="detailStrength" type="range" min="-0.25" max="0.25" step="0.01" value="0" />
+        <span id="detailStrengthVal">0.00</span>
+        <label class="ui-lock"><input id="detailStrengthLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="baseScale">Base scale</label>
+        <input id="baseScale" type="range" min="0.4" max="2.5" step="0.01" value="1" />
+        <span id="baseScaleVal">1.00</span>
+        <label class="ui-lock"><input id="baseScaleLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="ridgeMix">Ridge mix</label>
+        <input id="ridgeMix" type="range" min="0" max="0.5" step="0.01" value="0.5" />
+        <span id="ridgeMixVal">0.50</span>
+        <label class="ui-lock"><input id="ridgeMixLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="ridgeContrast">Ridge contrast</label>
+        <input id="ridgeContrast" type="range" min="0" max="1" step="0.01" value="0.5" />
+        <span id="ridgeContrastVal">0.50</span>
+        <label class="ui-lock"><input id="ridgeContrastLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="warpAmount">Warp amount</label>
+        <input id="warpAmount" type="range" min="0" max="1" step="0.01" value="0.35" />
+        <span id="warpAmountVal">0.35</span>
+        <label class="ui-lock"><input id="warpAmountLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="driftSpeed">Drift speed</label>
+        <input id="driftSpeed" type="range" min="0" max="6" step="0.01" value="1" />
+        <span id="driftSpeedVal">1.00</span>
+        <label class="ui-lock"><input id="driftSpeedLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="timeScale">Time scale</label>
+        <input id="timeScale" type="range" min="0" max="1" step="0.01" value="1" />
+        <span id="timeScaleVal">1.00</span>
+        <label class="ui-lock"><input id="timeScaleLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="journeySpeed">Journey speed</label>
+        <input id="journeySpeed" type="range" min="0" max="6" step="0.01" value="1.5" />
+        <span id="journeySpeedVal">1.50</span>
+        <label class="ui-lock"><input id="journeySpeedLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="escapeStrength">Escape flow</label>
+        <input id="escapeStrength" type="range" min="0" max="6" step="0.01" value="0.6" />
+        <span id="escapeStrengthVal">0.60</span>
+        <label class="ui-lock"><input id="escapeStrengthLock" type="checkbox" />Lock</label>
+      </div>
+      <div class="ui-row">
+        <label for="modeSelect">Mode</label>
+        <select id="modeSelect">
+          <option value="none" selected>None</option>
+          <option value="random">Random</option>
+          <option value="glitch">Glitch</option>
+        </select>
+        <span></span>
+        <span></span>
+      </div>
+      <div class="ui-row">
+        <label>Preset</label>
+        <span id="presetName">None</span>
+        <span></span>
+        <span></span>
+      </div>
+    </div>
+    <div class="modal" id="introModal">
+      <div class="modal-backdrop" data-action="close-intro"></div>
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <nav class="modal-tabs" data-role="info-tabs">
+          <button type="button" class="active" data-role="info-tab" data-panel="about">
+            About
+          </button>
+          <button type="button" data-role="info-tab" data-panel="controls">Controls</button>
+        </nav>
+        <section class="modal-panel" data-panel="about">
+          <span class="modal-title">Vorm Hole</span>
+          <p class="modal-subtitle">Version 1.0</p>
+          <p class="modal-muted">
+            Developed by
+            <a class="modal-link" href="https://youtube.com/beatsaway" target="_blank" rel="noopener">
+              Beats Away
+            </a>
+          </p>
+          <p>
+            GitHub repository:
+            <a class="modal-link" href="https://github.com/beatsaway/vormhole" target="_blank" rel="noopener">
+              github.com/beatsaway/vormhole
+            </a>
+          </p>
+          <p>
+            If you enjoy this free app,
+            <a class="modal-link" href="https://buymeacoffee.com/beatsaway" target="_blank" rel="noopener">
+              buy him a coffee
+            </a>
+          </p>
+        </section>
+        <section class="modal-panel" data-panel="controls" hidden>
+          <p><strong>Hold press</strong> — teleport to a random world.</p>
+          <p><strong>PC</strong> — press R to teleport to a random world.</p>
+          <p><strong>PC</strong> — press Spacebar to teleport to a preset.</p>
+        </section>
+      </div>
+    </div>
+    <button id="modalReopen" class="modal-reopen" type="button" aria-label="Open info panel">
+      ...
+    </button>
+    <script src="./vormhole.js"></script>
+  </body>
+</html>
