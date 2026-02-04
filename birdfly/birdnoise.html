@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bird Flight</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; font-family: 'Arial', sans-serif; background: #020611; }
+        #canvas-container { width: 100vw; height: 100vh; }
+        #hud {
+            position: absolute; top: 24px; right: 24px;
+            color: #e6edff; background: rgba(2, 6, 17, 0.82);
+            padding: 20px 24px; border-radius: 12px; font-size: 20px; z-index: 100;
+            min-width: 260px; border: 1px solid rgba(255,255,255,0.18);
+        }
+        #hud h2 { font-size: 24px; margin-bottom: 14px; color: #f9ca24; font-weight: 600; }
+        .hud-item { margin: 8px 0; display: flex; justify-content: space-between; gap: 24px; }
+        #key-press-display {
+            position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%);
+            font-size: 32px; font-weight: 400; letter-spacing: 0.06em;
+            color: #e6edff; background: rgba(2, 6, 17, 0.82);
+            padding: 16px 28px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.18);
+            z-index: 200; pointer-events: none; opacity: 0; transition: opacity 0.08s ease;
+        }
+        #key-press-display.visible { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="hud">
+        <h2>Flight Data</h2>
+        <div class="hud-item"><span>Speed:</span><span id="speedValue">0</span> km/h</div>
+        <div class="hud-item"><span>Altitude:</span><span id="altitudeValue">0</span> m</div>
+        <div class="hud-item"><span>Pitch:</span><span id="pitchValue">0</span>°</div>
+        <div class="hud-item"><span>Roll:</span><span id="rollValue">0</span>°</div>
+    </div>
+    <div id="key-press-display" aria-live="polite"></div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { skyFragmentShader, defaultSkyState, randomSkyState, applyPresetToState } from './birdnoise_sky.js';
+
+        const skyVertexShader = `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = vec4(position.xy, 0.0, 1.0);
+            }
+        `;
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.autoClear = false;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const textureLoader = new THREE.TextureLoader();
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+        let sceneEnvironment = null;
+        const envPath = '../physics-liquid-glass-main/envs/vysok-k-men-2K.jpg';
+        textureLoader.load(envPath, (texture) => {
+            texture.mapping = THREE.EquirectangularReflectionMapping;
+            texture.colorSpace = THREE.SRGBColorSpace;
+            sceneEnvironment = pmremGenerator.fromEquirectangular(texture).texture;
+            scene.environment = sceneEnvironment;
+        }, undefined, () => { sceneEnvironment = null; });
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(100, 200, 100);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 2048;
+        directionalLight.shadow.mapSize.height = 2048;
+        scene.add(directionalLight);
+
+        scene.fog = new THREE.Fog(0x020611, 80, 600);
+
+        // Background: full-screen quad with vormhole-style sky shader (presets + bird-driven)
+        const skySeed = new THREE.Vector2(Math.random() * 1000, Math.random() * 1000);
+        const skyState = defaultSkyState();
+        const skyTarget = { ...defaultSkyState() };
+        const skyLerpSpeed = 0.04;
+        const vortexCenter = { x: 0, y: 0 };
+        const vortexAngleState = {
+            angle: Math.random() * Math.PI * 2,
+            direction: Math.random() < 0.5 ? -1 : 1,
+            baseSpeed: 0.45 + Math.random() * 0.25,
+            speedPhase: Math.random() * Math.PI * 2
+        };
+        let presets = [];
+        let presetsLoaded = false;
+        let currentWorldName = '';
+        let skyTime = 0;
+
+        const skyMaterial = new THREE.ShaderMaterial({
+            uniforms: {
+                uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+                uTime: { value: 0 },
+                uSeed: { value: skySeed },
+                uZoom: { value: skyState.zoom },
+                uDetailStrength: { value: skyState.detail },
+                uJourneySpeed: { value: skyState.journeySpeed },
+                uBaseScale: { value: skyState.baseScale },
+                uRidgeMix: { value: skyState.ridgeMix },
+                uRidgeContrast: { value: skyState.ridgeContrast },
+                uWarpAmount: { value: skyState.warpAmount },
+                uVortexFuzz: { value: skyState.vortexFuzz },
+                uInnerStrength: { value: skyState.innerStrength },
+                uInnerSize: { value: skyState.innerSize },
+                uVortexCenterA: { value: new THREE.Vector2(vortexCenter.x, vortexCenter.y) },
+                uVortexStrengthA: { value: skyState.vortexStrength },
+                uVortexSizeA: { value: skyState.vortexSize },
+                uVortexAngleA: { value: vortexAngleState.angle },
+                uDriftScale: { value: skyState.driftSpeed },
+                uEscapeStrength: { value: skyState.escapeFlow }
+            },
+            vertexShader: skyVertexShader,
+            fragmentShader: skyFragmentShader,
+            depthWrite: false,
+            depthTest: false
+        });
+        const skyGeometry = new THREE.PlaneGeometry(2, 2);
+        const skyQuad = new THREE.Mesh(skyGeometry, skyMaterial);
+        skyQuad.frustumCulled = false;
+        const backgroundScene = new THREE.Scene();
+        const backgroundCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+        backgroundScene.add(skyQuad);
+
+        let birdStyleMode = 0;
+        const BIRD_STYLE_NAMES = ['Normal', 'Glass', 'Chrome', 'Liquid metal'];
+        const BIRD_STYLE_TRANSITION_DURATION = 0.5;
+        const BIRD_STYLE_PARAMS = {
+            1: { transmission: 1.0, thickness: 0.5, roughness: 0.0, metalness: 0.0, opacity: 0.92, clearcoat: 0.3, clearcoatRoughness: 0.1, color: 0xffffff, envMapIntensity: 1.0 },
+            2: { transmission: 0.0, thickness: 0.0, roughness: 0.08, metalness: 1.0, opacity: 0.85, clearcoat: 0.0, clearcoatRoughness: 0.0, color: 0xffffff, envMapIntensity: 1.2 },
+            3: { transmission: 0.0, thickness: 0.0, roughness: 0.06, metalness: 1.0, opacity: 1.0, clearcoat: 0.9, clearcoatRoughness: 0.04, color: 0xb8c4cc, envMapIntensity: 1.4 }
+        };
+        const birdAltMaterial = new THREE.MeshPhysicalMaterial({
+            ...BIRD_STYLE_PARAMS[1],
+            transparent: true,
+            side: THREE.DoubleSide
+        });
+        birdAltMaterial.color.setHex(BIRD_STYLE_PARAMS[1].color);
+
+        function getMaterialStyleParams(m) {
+            return {
+                transmission: m.transmission,
+                thickness: m.thickness,
+                roughness: m.roughness,
+                metalness: m.metalness,
+                opacity: m.opacity,
+                clearcoat: m.clearcoat,
+                clearcoatRoughness: m.clearcoatRoughness,
+                color: m.color.getHex(),
+                envMapIntensity: m.envMapIntensity
+            };
+        }
+        function applyStyleParamsToMaterial(m, p) {
+            m.transmission = p.transmission;
+            m.thickness = p.thickness;
+            m.roughness = p.roughness;
+            m.metalness = p.metalness;
+            m.opacity = p.opacity;
+            m.clearcoat = p.clearcoat;
+            m.clearcoatRoughness = p.clearcoatRoughness;
+            m.color.setHex(p.color);
+            m.envMapIntensity = p.envMapIntensity;
+            m.transparent = p.opacity < 1;
+        }
+        function lerpStyleParams(out, a, b, t) {
+            const ease = t * t * (3 - 2 * t);
+            out.transmission = a.transmission + (b.transmission - a.transmission) * ease;
+            out.thickness = a.thickness + (b.thickness - a.thickness) * ease;
+            out.roughness = a.roughness + (b.roughness - a.roughness) * ease;
+            out.metalness = a.metalness + (b.metalness - a.metalness) * ease;
+            out.opacity = a.opacity + (b.opacity - a.opacity) * ease;
+            out.clearcoat = a.clearcoat + (b.clearcoat - a.clearcoat) * ease;
+            out.clearcoatRoughness = a.clearcoatRoughness + (b.clearcoatRoughness - a.clearcoatRoughness) * ease;
+            out.envMapIntensity = a.envMapIntensity + (b.envMapIntensity - a.envMapIntensity) * ease;
+            const ca = new THREE.Color(a.color);
+            const cb = new THREE.Color(b.color);
+            ca.lerp(cb, ease);
+            out.color = ca.getHex();
+        }
+
+        let styleTransition = { active: false, startTime: 0, duration: 0.5, from: null, to: null, targetMode: 0, swapToNormal: false };
+        const _lerpParams = { transmission: 0, thickness: 0, roughness: 0, metalness: 0, opacity: 1, clearcoat: 0, clearcoatRoughness: 0, color: 0, envMapIntensity: 1 };
+
+        function cycleBirdStyle() {
+            if (!aircraft || !aircraft.group) return;
+            const nextMode = (birdStyleMode + 1) % 4;
+            const now = performance.now() / 1000;
+
+            if (nextMode === 0) {
+                styleTransition.active = true;
+                styleTransition.startTime = now;
+                styleTransition.duration = BIRD_STYLE_TRANSITION_DURATION * 0.5;
+                styleTransition.from = getMaterialStyleParams(birdAltMaterial);
+                styleTransition.to = { ...styleTransition.from, opacity: 0 };
+                styleTransition.targetMode = 0;
+                styleTransition.swapToNormal = true;
+                return;
+            }
+            if (birdStyleMode === 0) {
+                aircraft.group.traverse((child) => {
+                    if (!child.isMesh) return;
+                    if (!child.userData.originalMaterial) child.userData.originalMaterial = child.material;
+                    child.material = birdAltMaterial;
+                });
+                const params = { ...BIRD_STYLE_PARAMS[nextMode], opacity: 0 };
+                applyStyleParamsToMaterial(birdAltMaterial, params);
+                styleTransition.active = true;
+                styleTransition.startTime = now;
+                styleTransition.duration = BIRD_STYLE_TRANSITION_DURATION * 0.5;
+                styleTransition.from = getMaterialStyleParams(birdAltMaterial);
+                styleTransition.to = BIRD_STYLE_PARAMS[nextMode];
+                styleTransition.targetMode = nextMode;
+                styleTransition.swapToNormal = false;
+                birdStyleMode = nextMode;
+                return;
+            }
+            styleTransition.active = true;
+            styleTransition.startTime = now;
+            styleTransition.duration = BIRD_STYLE_TRANSITION_DURATION;
+            styleTransition.from = getMaterialStyleParams(birdAltMaterial);
+            styleTransition.to = BIRD_STYLE_PARAMS[nextMode];
+            styleTransition.targetMode = nextMode;
+            styleTransition.swapToNormal = false;
+            birdStyleMode = nextMode;
+        }
+
+        async function loadPresets() {
+            if (presetsLoaded) return;
+            presetsLoaded = true;
+            try {
+                const res = await fetch('./birdnoise_presets.js');
+                const text = await res.text();
+                presets = JSON.parse(text);
+            } catch (e) { console.warn('Presets load failed:', e); }
+        }
+        function goToRandomWorld() {
+            Object.assign(skyTarget, randomSkyState());
+            currentWorldName = 'Random world';
+        }
+        function goToPresetWorld() {
+            loadPresets().then(() => {
+                if (presets.length) {
+                    const preset = presets[Math.floor(Math.random() * presets.length)];
+                    applyPresetToState(preset, skyTarget);
+                    currentWorldName = preset.name || 'Preset';
+                }
+            });
+        }
+        function wrapAngle(v) {
+            const twoPi = Math.PI * 2;
+            let a = v % twoPi;
+            if (a < -Math.PI) a += twoPi;
+            if (a > Math.PI) a -= twoPi;
+            return a;
+        }
+
+        let aircraft = null;
+        let birdMixer = null;
+        let birdClock = new THREE.Clock();
+        let birdWings = [];
+        let birdAnimations = [];
+        let birdActions = [];
+        let currentAnimationIndex = 0;
+        const animationTransitionDuration = 0.3;
+        const normalAnimationSpeed = 0.3;
+        const minAnimationSpeed = 0.03;
+        const animationSpeedChangeRate = 0.02;
+        let currentAnimationSpeed = normalAnimationSpeed;
+        let animationTime = 0;
+        let pitchFluctuationTime = 0;
+        let isMousePitching = false;
+
+        function loadBird() {
+            const loader = new GLTFLoader();
+            loader.load(
+                './bird.glb',
+                (gltf) => {
+                    const birdModel = gltf.scene;
+                    birdModel.scale.set(0.5, 0.5, 0.5);
+                    birdModel.position.set(0, 50, 0);
+                    birdModel.traverse((child) => {
+                        if (child.isMesh) {
+                            child.castShadow = true;
+                            child.receiveShadow = true;
+                        }
+                    });
+                    scene.add(birdModel);
+                    if (gltf.animations && gltf.animations.length > 0) {
+                        birdMixer = new THREE.AnimationMixer(birdModel);
+                        birdAnimations = gltf.animations;
+                        birdActions = birdAnimations.map(clip => {
+                            const action = birdMixer.clipAction(clip);
+                            action.setLoop(THREE.LoopRepeat);
+                            return action;
+                        });
+                        if (birdActions.length > 0) {
+                            birdActions[0].play();
+                            currentAnimationIndex = 0;
+                        }
+                    }
+                    birdModel.traverse((child) => {
+                        if (child.name && (child.name.toLowerCase().includes('wing') || child.name.toLowerCase().includes('left') || child.name.toLowerCase().includes('right')))
+                            birdWings.push(child);
+                    });
+                    aircraft = { group: birdModel, wings: birdWings, initialRotationY: birdModel.rotation.y };
+                },
+                undefined,
+                (err) => console.error('Error loading bird:', err)
+            );
+        }
+        loadBird();
+
+        function updateAnimationSpeed(deltaTime) {
+            if (!birdMixer || birdActions.length === 0) return;
+            animationTime += deltaTime;
+            if (currentAnimationSpeed < normalAnimationSpeed)
+                currentAnimationSpeed = Math.min(normalAnimationSpeed, currentAnimationSpeed + animationSpeedChangeRate);
+            const cycle3 = Math.cos(animationTime * (2 * Math.PI / 3.0)) * 0.1;
+            const cycle5 = Math.cos(animationTime * (2 * Math.PI / 5.0)) * 0.1;
+            const cycle7 = Math.cos(animationTime * (2 * Math.PI / 7.0)) * 0.1;
+            const clampedSpeed = Math.max(minAnimationSpeed * 0.5, currentAnimationSpeed + cycle3 + cycle5 + cycle7);
+            birdMixer.timeScale = clampedSpeed * flapBoost;
+        }
+
+        const flightState = {
+            position: new THREE.Vector3(0, 50, 0),
+            rotation: new THREE.Euler(0, 0, 0),
+            velocity: new THREE.Vector3(0, 0, -1),
+            speed: 0.5,
+            pitch: 0,
+            yaw: 0,
+            roll: 0
+        };
+        let birdVisualRotationOffset = Math.PI;
+        const cameraOffset = new THREE.Vector3(0, 0.5, -3.4);
+        const keys = {};
+        let rHoldStart = null;
+        let rHoldDuration = 0;
+        let rSuppressSpeedUntilRelease = false;
+        const BIRD_RESET_POSITION = new THREE.Vector3(0, 50, 0);
+        const BIRD_DEFAULT_SCALE = 0.5;
+        const RESPAWN_SCALE_DURATION = 0.55;
+        let respawnScaleElapsed = null;
+        let mouseX = 0, mouseY = 0, isMouseDown = false;
+        let climbSpeed = 0;
+        const CLIMB_MAX = 0.08;
+        const CLIMB_ACCEL = 0.06;
+        const CLIMB_DECAY = 0.92;
+        let descentSpeed = 0;
+        const DESCENT_MAX = 0.06;
+        const DESCENT_ACCEL = 0.06;
+        const DESCENT_DECAY = 0.92;
+        let vortexCenterOffsetX = 0;
+        const VORTEX_DRIFT_SPEED = 0.0002;
+        const VORTEX_RETURN_SPEED = 0.006;
+        let cameraWobbleT = 0;
+        let flapBoost = 1;
+        const FLAP_BOOST_MAX = 2.4;
+        const FLAP_BOOST_ACCEL = 0.018;
+        const FLAP_BOOST_DECAY = 0.96;
+
+        const KEY_PRESS_LABELS = {
+            KeyW: 'W: Nose up', KeyS: 'S: Nose down', KeyQ: 'Q: Roll left', KeyE: 'E: Roll right',
+            KeyR: 'R: Faster', KeyT: 'T: New world', Space: 'Space: Climb',
+            ShiftLeft: 'Shift: Descend', ShiftRight: 'Shift: Descend',
+            ArrowUp: '↑: Nose up', ArrowDown: '↓: Nose down',
+            Digit0: '0: Bird style'
+        };
+        const keyPressDisplayActive = new Set();
+        const keyPressDisplayEl = document.getElementById('key-press-display');
+        function updateKeyPressDisplay() {
+            const list = [...new Set(Array.from(keyPressDisplayActive).map(c => KEY_PRESS_LABELS[c]).filter(Boolean))].sort().join('   ');
+            keyPressDisplayEl.textContent = list;
+            keyPressDisplayEl.classList.toggle('visible', list.length > 0);
+        }
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.repeat) return;
+            if (KEY_PRESS_LABELS[e.code]) {
+                keyPressDisplayActive.add(e.code);
+                updateKeyPressDisplay();
+            }
+            if (e.code === 'KeyT') goToRandomWorld();
+            if (e.code === 'KeyP') goToPresetWorld();
+            if (e.code === 'Digit0') cycleBirdStyle();
+            if (e.code === 'KeyR' && rHoldStart === null) {
+                rHoldStart = performance.now();
+                rHoldDuration = 1;
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (KEY_PRESS_LABELS[e.code]) {
+                keyPressDisplayActive.delete(e.code);
+                updateKeyPressDisplay();
+            }
+            if (e.code === 'KeyR') { rHoldStart = null; rHoldDuration = 0; rSuppressSpeedUntilRelease = false; }
+        });
+        window.addEventListener('mousedown', () => { isMouseDown = true; });
+        window.addEventListener('mouseup', () => { isMouseDown = false; });
+        window.addEventListener('mousemove', (e) => {
+            if (isMouseDown) {
+                mouseX += e.movementX * 0.002;
+                mouseY += e.movementY * 0.002;
+            }
+        });
+
+        function updateControls(deltaTime = 1/60) {
+            const rotationSpeed = 0.02;
+            const speedChange = 0.01;
+            const dt = Math.min(deltaTime * 60, 2);
+            if (keys['KeyW'] || keys['ArrowUp']) flightState.pitch += rotationSpeed;
+            if (keys['KeyS'] || keys['ArrowDown']) flightState.pitch -= rotationSpeed;
+            if (keys['KeyQ']) flightState.roll += rotationSpeed;
+            if (keys['KeyE']) flightState.roll -= rotationSpeed;
+            if (keys['Space']) {
+                climbSpeed = Math.min(CLIMB_MAX, climbSpeed + (CLIMB_MAX - climbSpeed) * CLIMB_ACCEL * dt);
+                flightState.position.y += climbSpeed * dt;
+            } else {
+                climbSpeed *= CLIMB_DECAY;
+            }
+            if (keys['ShiftLeft'] || keys['ShiftRight']) {
+                descentSpeed = Math.min(DESCENT_MAX, descentSpeed + (DESCENT_MAX - descentSpeed) * DESCENT_ACCEL * dt);
+                flightState.position.y -= descentSpeed * dt;
+            } else {
+                descentSpeed *= DESCENT_DECAY;
+            }
+            const DEFAULT_FLIGHT_SPEED = 0.5;
+            const SPEED_RETURN_LERP = 0.025;
+            if (keys['KeyR']) {
+                if (!rSuppressSpeedUntilRelease) flightState.speed = Math.min(flightState.speed + speedChange, 2);
+                if (rHoldStart === null) {
+                    rHoldStart = performance.now();
+                    rHoldDuration = 1;
+                }
+                if (rHoldDuration > 0 && (performance.now() - rHoldStart) >= rHoldDuration * 1000) {
+                    if (aircraft && aircraft.group) aircraft.group.visible = false;
+                    goToRandomWorld();
+                    flightState.position.copy(BIRD_RESET_POSITION);
+                    flightState.pitch = 0;
+                    flightState.yaw = 0;
+                    flightState.roll = 0;
+                    if (aircraft && aircraft.group) {
+                        aircraft.group.position.copy(BIRD_RESET_POSITION);
+                        aircraft.group.scale.set(0, 0, 0);
+                        setTimeout(() => {
+                            aircraft.group.visible = true;
+                            respawnScaleElapsed = 0;
+                        }, 1100);
+                    }
+                    rHoldStart = null;
+                    rHoldDuration = 0;
+                    rSuppressSpeedUntilRelease = true;
+                }
+            } else if (keys['KeyF']) {
+                flightState.speed = Math.max(flightState.speed - speedChange, 0.1);
+            } else {
+                flightState.speed += (DEFAULT_FLIGHT_SPEED - flightState.speed) * SPEED_RETURN_LERP * Math.min(dt, 2);
+            }
+            if (keys['KeyX'] || keys['KeyW'] || keys['ArrowUp'] || keys['KeyS'] || keys['ArrowDown'] || keys['KeyQ'] || keys['KeyE']) {
+                flapBoost = Math.min(FLAP_BOOST_MAX, flapBoost + (FLAP_BOOST_MAX - flapBoost) * FLAP_BOOST_ACCEL * dt);
+            } else {
+                flapBoost = 1 + (flapBoost - 1) * FLAP_BOOST_DECAY;
+            }
+            if (isMouseDown) {
+                isMousePitching = Math.abs(mouseY) > 0.001;
+                flightState.yaw += mouseX;
+                flightState.pitch += mouseY;
+                mouseX = 0;
+                mouseY = 0;
+            } else isMousePitching = false;
+            flightState.pitch *= 0.98;
+            flightState.yaw *= 0.98;
+            flightState.roll *= 0.98;
+            flightState.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, flightState.pitch));
+        }
+
+        function updateHUD() {
+            document.getElementById('speedValue').textContent = Math.floor(flightState.speed * 200);
+            document.getElementById('altitudeValue').textContent = Math.floor(flightState.position.y);
+            document.getElementById('pitchValue').textContent = Math.floor(flightState.pitch * 180 / Math.PI);
+            document.getElementById('rollValue').textContent = Math.floor(flightState.roll * 180 / Math.PI);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const deltaTime = birdClock.getDelta();
+            const t = skyTime;
+
+            // Lerp sky state toward target (smooth world transition)
+            const lerpStep = 1 - Math.exp(-skyLerpSpeed * 60 * deltaTime);
+            for (const key of Object.keys(skyTarget)) {
+                if (typeof skyState[key] === 'number' && typeof skyTarget[key] === 'number')
+                    skyState[key] += (skyTarget[key] - skyState[key]) * lerpStep;
+            }
+            // Vortex angle (time-based rotation like vormhole)
+            const speedWobble = 0.65 + 0.35 * Math.sin(t * 0.35 + vortexAngleState.speedPhase);
+            vortexAngleState.angle = wrapAngle(vortexAngleState.angle + vortexAngleState.baseSpeed * speedWobble * vortexAngleState.direction * deltaTime);
+            vortexCenter.x = Math.sin(t * 0.18) * 0.06 + Math.cos(t * 0.11) * 0.03;
+            vortexCenter.y = Math.cos(t * 0.21) * 0.05 + Math.sin(t * 0.13) * 0.03;
+            if (keys['KeyQ']) vortexCenterOffsetX += VORTEX_DRIFT_SPEED * Math.min(1, deltaTime * 60);
+            else if (keys['KeyE']) vortexCenterOffsetX -= VORTEX_DRIFT_SPEED * Math.min(1, deltaTime * 60);
+            else vortexCenterOffsetX += (0 - vortexCenterOffsetX) * VORTEX_RETURN_SPEED * Math.min(1, deltaTime * 60);
+
+            // Bird control alters sky: R/F flight speed → journey (W/S no longer affect sky)
+            const effectiveSpeedForSky = Math.max(0.05, Math.min(2, flightState.speed));
+            const birdJourney = skyState.journeySpeed * (0.4 + 0.6 * effectiveSpeedForSky);
+            const birdWarp = skyState.warpAmount + 0.25 * Math.abs(flightState.roll);
+
+            skyTime += deltaTime * skyState.timeScale;
+            skyMaterial.uniforms.uTime.value = skyTime;
+            skyMaterial.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+            skyMaterial.uniforms.uZoom.value = skyState.zoom;
+            skyMaterial.uniforms.uDetailStrength.value = skyState.detail;
+            skyMaterial.uniforms.uJourneySpeed.value = birdJourney;
+            skyMaterial.uniforms.uBaseScale.value = skyState.baseScale;
+            skyMaterial.uniforms.uRidgeMix.value = skyState.ridgeMix;
+            skyMaterial.uniforms.uRidgeContrast.value = skyState.ridgeContrast;
+            skyMaterial.uniforms.uWarpAmount.value = birdWarp;
+            skyMaterial.uniforms.uVortexFuzz.value = skyState.vortexFuzz;
+            skyMaterial.uniforms.uInnerStrength.value = skyState.innerStrength;
+            skyMaterial.uniforms.uInnerSize.value = skyState.innerSize;
+            skyMaterial.uniforms.uVortexCenterA.value.set(vortexCenter.x + vortexCenterOffsetX, vortexCenter.y);
+            skyMaterial.uniforms.uVortexStrengthA.value = skyState.vortexStrength;
+            skyMaterial.uniforms.uVortexSizeA.value = skyState.vortexSize;
+            skyMaterial.uniforms.uVortexAngleA.value = vortexAngleState.angle;
+            skyMaterial.uniforms.uDriftScale.value = skyState.driftSpeed;
+            skyMaterial.uniforms.uEscapeStrength.value = skyState.escapeFlow;
+
+            const now = performance.now() / 1000;
+            if (styleTransition.active) {
+                const elapsed = now - styleTransition.startTime;
+                const t = Math.min(1, elapsed / styleTransition.duration);
+                lerpStyleParams(_lerpParams, styleTransition.from, styleTransition.to, t);
+                applyStyleParamsToMaterial(birdAltMaterial, _lerpParams);
+                if (t >= 1) {
+                    styleTransition.active = false;
+                    if (styleTransition.swapToNormal && aircraft && aircraft.group) {
+                        aircraft.group.traverse((child) => {
+                            if (!child.isMesh) return;
+                            if (child.userData.originalMaterial) child.material = child.userData.originalMaterial;
+                        });
+                        birdStyleMode = 0;
+                        applyStyleParamsToMaterial(birdAltMaterial, BIRD_STYLE_PARAMS[1]);
+                    }
+                }
+            }
+
+            if (birdMixer) {
+                updateAnimationSpeed(deltaTime);
+                birdMixer.update(deltaTime);
+            }
+            updateControls(deltaTime);
+
+            pitchFluctuationTime += deltaTime;
+            const pf = Math.cos(pitchFluctuationTime * (2 * Math.PI / 5.0)) * 0.001
+                + Math.cos(pitchFluctuationTime * (2 * Math.PI / 11.0)) * 0.002
+                + Math.cos(pitchFluctuationTime * (2 * Math.PI / 3.0)) * 0.003;
+            flightState.pitch += pf;
+
+            if (aircraft && aircraft.group) {
+                aircraft.group.rotation.x = flightState.pitch;
+                aircraft.group.rotation.y = flightState.yaw + birdVisualRotationOffset;
+                aircraft.group.rotation.z = flightState.roll;
+            }
+
+            const flightRotation = new THREE.Euler(flightState.pitch, flightState.yaw, flightState.roll);
+            const forward = new THREE.Vector3(0, 0, -1).applyEuler(flightRotation);
+            flightState.position.add(forward.clone().multiplyScalar(flightState.speed));
+            if (aircraft && aircraft.group) {
+                aircraft.group.position.copy(flightState.position);
+                if (respawnScaleElapsed !== null) {
+                    respawnScaleElapsed += deltaTime;
+                    const t = Math.min(1, respawnScaleElapsed / RESPAWN_SCALE_DURATION);
+                    const s = t * t * (3 - 2 * t) * BIRD_DEFAULT_SCALE;
+                    aircraft.group.scale.set(s, s, s);
+                    if (respawnScaleElapsed >= RESPAWN_SCALE_DURATION) {
+                        aircraft.group.scale.set(BIRD_DEFAULT_SCALE, BIRD_DEFAULT_SCALE, BIRD_DEFAULT_SCALE);
+                        respawnScaleElapsed = null;
+                    }
+                }
+            }
+
+            cameraWobbleT += deltaTime;
+            const w = (x, a, b, c, d) => (Math.sin(2*x+a) + Math.sin(3*x+b) + Math.sin(5*x+c) + Math.sin(7*x+d)) / 4;
+            const wobbleAmp = 0.06;
+            const cameraPosition = flightState.position.clone();
+            const offset = cameraOffset.clone().applyEuler(flightRotation);
+            cameraPosition.add(offset);
+            cameraPosition.x += wobbleAmp * w(cameraWobbleT, 0, 1, 2, 3);
+            cameraPosition.y += wobbleAmp * w(cameraWobbleT, 0.5, 1.7, 2.3, 0.9);
+            cameraPosition.z += wobbleAmp * w(cameraWobbleT, 2, 0.3, 1.1, 2.1);
+            camera.position.lerp(cameraPosition, 0.1);
+            const lookAtPoint = flightState.position.clone().add(forward.clone().multiplyScalar(5));
+            camera.lookAt(lookAtPoint);
+
+            if (flightState.position.y < 2) flightState.position.y = 2;
+
+            updateHUD();
+
+            renderer.clear();
+            renderer.render(backgroundScene, backgroundCamera);
+            renderer.clearDepth();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
